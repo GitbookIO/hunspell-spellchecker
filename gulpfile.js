@@ -1,30 +1,46 @@
-var gulp = require('gulp')
+const gulp = require('gulp');
+const esbuild = require('esbuild');
+const fs = require('fs');
+const path = require('path');
 
-var browserify = require('gulp-browserify');
-var uglify = require('gulp-uglify');
-var rename = require('gulp-rename');
-var inject = require('gulp-inject-string');
-var del = require('del');
+const DIST_DIR = './dist';
 
-gulp.task('bundle', function() {
-    return gulp.src('lib/index.js')
-    .pipe(browserify({
-        standalone: "Spellchecker",
-        insertGlobals : true,
-        debug : false
-    }))
-    .pipe(inject.wrap('(function () { var define = undefined; ', '; })();'))
-    .pipe(rename('hunspell-spellchecker.js'))
-    .pipe(gulp.dest('./dist'))
-    .pipe(rename({ suffix: '.min' }))
-    .pipe(uglify())
-    .pipe(gulp.dest('./dist'));
-});
+// Clean task
+async function clean() {
+    if (fs.existsSync(DIST_DIR)) {
+        fs.rmSync(DIST_DIR, { recursive: true });
+    }
+}
 
-gulp.task('clean', function(cb) {
-    del(['dist'], cb)
-});
+// Bundle task
+async function bundle() {
+    // Ensure dist directory exists
+    if (!fs.existsSync(DIST_DIR)) {
+        fs.mkdirSync(DIST_DIR, { recursive: true });
+    }
 
-gulp.task('default', ['clean'], function() {
-    return gulp.start('bundle');
-});
+    // Build unminified version
+    await esbuild.build({
+        entryPoints: ['lib/index.js'],
+        bundle: true,
+        format: 'iife',
+        globalName: 'Spellchecker',
+        outfile: path.join(DIST_DIR, 'hunspell-spellchecker.js'),
+        minify: false,
+    });
+
+    // Build minified version
+    await esbuild.build({
+        entryPoints: ['lib/index.js'],
+        bundle: true,
+        format: 'iife',
+        globalName: 'Spellchecker',
+        outfile: path.join(DIST_DIR, 'hunspell-spellchecker.min.js'),
+        minify: true,
+    });
+}
+
+// Export gulp tasks
+gulp.task('clean', clean);
+gulp.task('bundle', bundle);
+gulp.task('default', gulp.series('clean', 'bundle'));
